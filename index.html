@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Corpóreos Chile</title>
+<meta name="claude:search" content="Corpóreos Chile, juego de exploración sobre un mapa 3D real de Providencia, Santiago. Caminas por sus calles, encuentras corpóreos, lugares, árboles y aves, les sacas una foto y los guardas en tu colección con datos para conocer la ciudad. Tiene mapa de día y de noche, cupones de ejemplo y la votación de la Corpogala.">
+<meta name="theme-color" content="#5FB4E8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icono.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="estilo.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+<div id="app">
+  <canvas id="mapa" aria-label="Mapa 3D de Providencia. Toca una calle para caminar y arrastra para girar."></canvas>
+  <div id="letreros" aria-hidden="true"></div>
+
+  <div id="hud">
+    <button id="btnPerfil" class="pildora"><span id="avatar"></span><span><b class="d" id="cuenta">0 de 31</b><i class="barra"><i id="avanceBarra"></i></i></span></button>
+    <div class="der">
+      <button id="btnHora" class="pildora d" aria-label="Cambiar entre hora real, día y noche"></button>
+      <button id="btnGps" class="pildora redondo" aria-label="Usar mi ubicación"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg></button>
+    </div>
+  </div>
+  <div id="calle" class="d"></div>
+  <div id="abajo">
+    <button id="cerca" class="pildora"><span id="cercaIcono"></span><span class="tx"><small id="cercaTipo"></small><b class="d" id="cercaNombre"></b></span><em id="cercaDist"></em></button>
+    <nav>
+      <button id="btnColeccion" class="pildora"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="12" height="15" rx="2"/><path d="M8 3h10q2 0 2 2v12"/></svg>Colección</button>
+      <button id="camara" aria-label="Sacar foto a lo que tengo cerca"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3Z"/><circle cx="12" cy="13" r="4"/></svg></button>
+      <button id="btnGala" class="pildora"><svg viewBox="0 0 24 24"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5Z"/></svg>Corpogala</button>
+    </nav>
+  </div>
+  <div id="aviso" role="status"></div>
+
+  <section id="foto" class="capa">
+    <video id="video" playsinline muted autoplay></video><div class="velo"></div>
+    <div id="sujeto"></div>
+    <div class="visor"><i></i><i></i><i></i><i></i></div>
+    <header><button class="volver" data-cerrar aria-label="Volver al mapa"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b id="fotoPaso"></b><span id="fotoCuenta"></span></header>
+    <div class="panel">
+      <div class="nombre"><b class="d" id="fotoNombre"></b><span id="fotoMsg"></span></div>
+      <div class="medidor" id="fotoMed"><div class="pista"><div class="zona"></div><div class="marca"></div></div></div>
+      <div class="fila"><button id="btnCam" class="sec"></button><button id="disparo" aria-label="Sacar la foto"><i></i></button><button class="sec" data-cerrar>Salir</button></div>
+    </div>
+  </section>
+
+  <section id="traje" class="capa">
+    <header><button class="volver" data-cerrar aria-label="Volver al mapa"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b>Paso 2 de 2</b><span id="vidas"></span></header>
+    <h2 class="d">Ponte el traje</h2><p>Toca cuando la marca cruce el amarillo.</p>
+    <ol id="pasos"><li>Piernas</li><li>Cuerpo</li><li>Cabeza</li></ol>
+    <div id="maniqui"><svg viewBox="0 0 300 330" aria-hidden="true"><ellipse cx="150" cy="312" rx="96" ry="14" opacity=".4"/><circle cx="150" cy="96" r="30" fill="#F2C9A4"/><path d="M110 138Q150 122 190 138L198 232H102Z" fill="#F4F1EA"/><path d="M110 142L80 206M190 142L220 206" stroke="#F2C9A4" stroke-width="18" stroke-linecap="round"/><rect x="112" y="228" width="34" height="74" rx="10" fill="#3D5A9E"/><rect x="154" y="228" width="34" height="74" rx="10" fill="#3D5A9E"/></svg><div id="piezas"></div></div>
+    <div class="panel"><div class="nombre"><span id="trajeMsg"></span></div><div class="medidor" id="trajeMed"><div class="pista"><div class="zona"></div><div class="marca"></div></div></div><button id="calzar" class="grande"></button></div>
+  </section>
+
+  <section id="ficha" class="capa clara"><div class="scroll">
+    <p class="d ftit" id="fTitulo"></p>
+    <article class="carta"><div class="int"><div class="arte" id="fArte"></div><div class="txt"><h2 class="d" id="fNombre"></h2><p id="fSub"></p><div class="attrs" id="fAttrs"></div><p id="fDato"></p><a id="fFuente" target="_blank" rel="noopener"></a></div></div></article>
+    <div class="cupon" id="fCupon"><div><small>Cupón de ejemplo</small><b class="d" id="cTxt"></b><span id="cTienda"></span></div><button id="usar">Usar</button></div>
+    <div class="acciones"><button id="fSec" class="borde"></button><a id="fMapa" class="borde" target="_blank" rel="noopener">Google Maps</a><button id="fSeguir" class="grande">Seguir explorando</button></div>
+  </div></section>
+
+  <section id="coleccion" class="capa clara">
+    <header><button class="volver" data-cerrar aria-label="Volver al mapa"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b class="d">Tu colección</b><span></span></header>
+    <div id="filtros" role="tablist"></div><p id="filtroNota"></p><div class="scroll" id="grilla"></div>
+  </section>
+
+  <section id="gala" class="capa">
+    <header><button class="volver" data-cerrar aria-label="Volver al mapa"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b></b><span></span></header>
+    <div class="scroll"><h2 class="d">Corpogala</h2><p>La gran noche de los corpóreos</p><div id="podio"></div>
+    <div class="invita"><span><b class="d" id="invTxt"></b> corpóreos para tu invitación</span><i class="barra"><i id="invBarra"></i></i><small id="invFalta"></small></div>
+    <h3 class="d">Vota al Corpóreo del Año</h3><div id="votos"></div><small class="nota">Votos de ejemplo. La gala todavía no tiene fecha.</small></div>
+  </section>
+
+  <section id="inicio" class="capa on">
+    <div class="marca-app"><span class="d">Corpóreos</span><span class="d">Chile</span></div><div id="iniPiscolin"></div>
+    <div class="hoja"><p id="iniTexto">Soy Piscolín. Se me arrancaron seis corpóreos por Providencia y la Corpogala se viene encima. Ayúdame a encontrarlos y, de paso, te muestro la ciudad.</p>
+      <div id="iniCarga"><i class="barra"><i id="cargaBarra"></i></i><small>Cargando las calles de Providencia</small></div>
+      <div id="iniBotones" hidden><button class="grande" id="iniGps">Caminar con mi GPS</button><button class="borde" id="iniPaseo">Pasear sin GPS</button><small>Tu ubicación y tus fotos quedan solo en este teléfono.</small></div>
+    </div>
+  </section>
+  <div id="flash"></div>
+  <small id="credito">© OpenStreetMap, Overture Maps</small>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
