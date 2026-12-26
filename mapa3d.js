@@ -10,7 +10,8 @@ const NOCHE = {arriba: '#070D2B', medio: '#16255E', bajo: '#35498F', suelo: '#25
 const MUROS = ['#F6E3C5', '#F2CDB0', '#EFE9DC', '#DDE6E4', '#F4D9A8', '#E8D3C4', '#D8DEE8'];
 const TECHOS = ['#D77A5C', '#E2946F', '#CFC7BA', '#B9C4CC', '#D9B07A', '#C98468', '#AEB9C6'];
 
-export async function crearMapa(lienzo, avance) {
+export async function crearMapa(lienzo, avance, alertaRio) {
+  const uNoche = {value: 0};
   const nombres = ['suelo', 'calles', 'edificios', 'arboles', 'bosque', 'flora'];
   let listos = 0;
   const [suelo, calles, edificios, arboles, bosque, flora] = await Promise.all(nombres.map(async n => {
@@ -39,10 +40,33 @@ export async function crearMapa(lienzo, avance) {
   }
   malla([-4e3, 0, -4e3, 4e3, 0, -4e3, 4e3, 0, 4e3, -4e3, 0, 4e3], [0, 2, 1, 0, 3, 2], 'suelo', -20);
   const puntos = (f, desde) => { const r = []; let x = 0, y = 0; for (let i = desde; i < f.length; i += 2) { x += f[i]; y += f[i + 1]; r.push([x / 10, -y / 10]); } return r; };
+  // El Mapocho es el agua que cruza todo el mapa. Si hay alerta, se pinta aparte y brilla.
+  let rio = null;
+  const tRio = {value: 0}, matRio = new THREE.MeshBasicMaterial({depthWrite: false, depthTest: false});
+  matRio.onBeforeCompile = s => {
+    s.uniforms.tRio = tRio; s.uniforms.uNoche = uNoche;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vR;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=position.xz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vR; uniform float tRio,uNoche;').replace('#include <color_fragment>', `
+      vec2 r=mat2(.82,-.57,.57,.82)*vR; float o=sin(r.x*.05+tRio*1.1+sin(r.y*.22)*1.6)*.5+.5, v=smoothstep(.86,1.,sin(r.y*.55+sin(r.x*.06+tRio*.7)*2.4));
+      diffuseColor.rgb=mix(vec3(.0,.62,.36),vec3(.05,.93,.45),o)*mix(1.,.92,uNoche)+vec3(.3,.34,.04)*v;`);
+  };
+  function brilloRio(p) {
+    const pos = [], cl = [], idx = [], w = 13;
+    for (let i = 0; i < p.length; i++) {
+      const a = p[i], b = p[(i + 1) % p.length], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); if (l < .3) continue;
+      const nx = -dz / l * w, nz = dx / l * w, o = pos.length / 3;
+      for (const q of [a, b]) for (const k of [-1, 0, 1]) { pos.push(q[0] + nx * k, 0, q[1] + nz * k); const c = k ? 0 : 1; cl.push(.1 * c, c, .5 * c); }
+      idx.push(o, o + 1, o + 3, o + 1, o + 4, o + 3, o + 1, o + 2, o + 4, o + 2, o + 5, o + 4);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); g.setIndex(idx);
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({vertexColors: true, transparent: true, opacity: .4, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, side: THREE.DoubleSide, fog: false})); m.renderOrder = -15.4; m.frustumCulled = false; escena.add(m); return m;
+  }
   for (const [k, orden] of [['p', -19], ['z', -18], ['c', -17], ['a', -16]]) {
     const pos = [], idx = [];
     for (const f of suelo) if (f[0] === k) {
-      const p = puntos(f, 1), b = pos.length / 3, v = p.map(q => new THREE.Vector2(q[0], q[1]));
+      const p = puntos(f, 1), xs = p.map(q => q[0]);
+      if (k === 'a' && Math.max(...xs) - Math.min(...xs) > 1500) rio = p;
+      const b = pos.length / 3, v = p.map(q => new THREE.Vector2(q[0], q[1]));
       for (const q of p) pos.push(q[0], 0, q[1]);
       for (const t of THREE.ShapeUtils.triangulateShape(v, [])) {
         const [i, j, l] = t, c = (v[j].x - v[i].x) * (v[l].y - v[i].y) - (v[j].y - v[i].y) * (v[l].x - v[i].x);
@@ -50,6 +74,18 @@ export async function crearMapa(lienzo, avance) {
       }
     }
     malla(pos, idx, k, orden);
+  }
+  if (rio && alertaRio) {
+    const v = rio.map(q => new THREE.Vector2(q[0], q[1])), g = new THREE.BufferGeometry(), idx = [];
+    g.setAttribute('position', new THREE.Float32BufferAttribute(rio.flatMap(q => [q[0], 0, q[1]]), 3));
+    for (const t of THREE.ShapeUtils.triangulateShape(v, [])) idx.push(...t); g.setIndex(idx); matRio.side = THREE.DoubleSide;
+    const m = new THREE.Mesh(g, matRio); m.renderOrder = -15.5; m.frustumCulled = false; escena.add(m); brilloRio(rio);
+  }
+  // metros desde un punto hasta la orilla más cercana
+  function distRio(x, z) {
+    let d = 1e9;
+    for (let i = 0; rio && i < rio.length; i++) { const a = rio[i], b = rio[(i + 1) % rio.length], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z)); }
+    return d;
   }
   const vias = calles.map(f => ({c: f[0], nombre: f[1], p: puntos(f, 2)}));
   const ANCHO = {'-1': 1.6, 0: 3, 1: 4.2, 2: 5.6, 3: 7, 4: 8.4};
@@ -72,7 +108,7 @@ export async function crearMapa(lienzo, avance) {
   cintas(v => v.c < 0, 0, 'sendero', -15); cintas(v => v.c >= 0, 1.6, 'borde', -14); cintas(v => v.c >= 0, 0, 'calle', -13);
 
   // ---- edificios ----
-  const U = {uNoche: {value: 0}, uJug: {value: new THREE.Vector3()}, uCam: {value: new THREE.Vector3()}};
+  const U = {uNoche, uJug: {value: new THREE.Vector3()}, uCam: {value: new THREE.Vector3()}};
   // Los edificios que quedan entre la cámara y el jugador se achican para no taparlo.
   const ACHICAR = `vec3 transformed=vec3(position); { vec2 a=uCam.xz, ab=uJug.xz-a, q=position.xz-a; float t=clamp(dot(q,ab)/dot(ab,ab),0.,1.); float d=length(q-ab*t); transformed.y*=mix(.1,1.,smoothstep(12.,46.,d)); }`;
   const encoger = s => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uJug,uCam;').replace('#include <begin_vertex>', ACHICAR); };
@@ -207,7 +243,7 @@ export async function crearMapa(lienzo, avance) {
     for (const l of lista) {
       let m = marcas.get(l.clave);
       if (!m) {
-        const corp = l.tipo === 'corporeo', [w, h] = corp ? medida(l.id) : [256, 320], alto = corp ? 19 : l.tipo === 'lugar' ? 22 : 16;
+        const corp = l.tipo === 'corporeo', [w, h] = corp ? medida(l.id) : [256, 320], alto = corp ? 19 : l.tipo === 'lugar' || l.tipo === 'hoy' ? 22 : 16;
         m = {sprite: crearSprite(corp ? figura(l.id) : insignia(l.id, l.color), alto, w / h), sombra: disco(corp ? 7 : 4, plana({map: sombraT})), alto, prop: w / h, corp};
         marcas.set(l.clave, m);
       }
@@ -257,6 +293,7 @@ export async function crearMapa(lienzo, avance) {
   const V = new THREE.Vector3(); let paso = 0;
   function pantalla(x, y, z) { V.set(x, y, z).project(cam); return V.z > 1 ? null : [(V.x + 1) / 2 * W, (1 - V.y) / 2 * H]; }
   function cuadro(t, andando) {
+    tRio.value = t / 1000;
     if (paso++ % 4 === 0) { revisarLotes(jug.x, jug.z, 1); plantar(jug.x, jug.z); }
     const r = vista.retrato, dist = r ? 46 : 104 * vista.zoom, alto = r ? 13 : 74 * Math.pow(vista.zoom, 1.35), s = Math.sin(vista.giro), c = Math.cos(vista.giro);
     cam.position.set(jug.x + s * dist, alto, jug.z + c * dist); cam.lookAt(jug.x - s * (r ? 60 : 62), r ? 15 : 12, jug.z - c * (r ? 60 : 62));
@@ -280,5 +317,5 @@ export async function crearMapa(lienzo, avance) {
     return q && Math.hypot(q.x - jug.x, q.z - jug.z) < 900 ? {x: q.x, z: q.z} : {};
   }
   medir();
-  return {flora, vista, jug, medir, traje, marcar, marcas, pintarRuta, ruta, masCercano, calleEn, iluminar, cuadro, tocar, pantalla, info: rend.info, precargar: () => revisarLotes(jug.x, jug.z, 14), lienzo, rend};
+  return {flora, rio, distRio, vista, jug, medir, traje, marcar, marcas, pintarRuta, ruta, masCercano, calleEn, iluminar, cuadro, tocar, pantalla, info: rend.info, precargar: () => revisarLotes(jug.x, jug.z, 14), lienzo, rend};
 }

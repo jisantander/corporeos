@@ -8,7 +8,8 @@ export const TIPOS = {
   corporeo: {nombre: 'Corpóreos', uno: 'Corpóreo', color: '#E6247A'},
   lugar: {nombre: 'Lugares', uno: 'Lugar', color: '#2F6FD0'},
   flora: {nombre: 'Flora', uno: 'Árbol', color: '#3E8E47'},
-  fauna: {nombre: 'Fauna', uno: 'Ave', color: '#D9731A'}
+  fauna: {nombre: 'Fauna', uno: 'Ave', color: '#D9731A'},
+  hoy: {nombre: 'Hoy', uno: 'La ciudad hoy', color: '#0E8F6E'}
 };
 
 // Los corpóreos, sus tiendas y sus cupones son inventados; los puntos del mapa son calles reales.
@@ -64,4 +65,31 @@ const fauna = [
 export const HALLAZGOS = [];
 for (const [tipo, lista] of Object.entries({corporeo: corporeos, lugar: lugares, flora, fauna}))
   lista.forEach((h, i) => HALLAZGOS.push({...h, tipo, n: i + 1, puntos: h.en ? [aMetros(...h.en)] : []}));
-export const POR_ID = Object.fromEntries(HALLAZGOS.map(h => [h.id, h]));
+
+// ---------- la ciudad hoy: se lee, no se captura ----------
+// REVISADO es el día en que se comprobaron estas noticias y funciones. Al pasar la fecha `hasta`, el hallazgo sale solo del mapa.
+export const REVISADO = '2026-12-26';
+const BRONCES = 'https://www.df.cl/empresas/medio-ambiente/protestas-contra-anglo-american-llegan-hasta-sus-oficinas-corporativas-en';
+const hoy = [
+  {id: 'mapocho', nombre: 'El Mapocho, verde', sub: 'Contaminación del río', hasta: '2027-01-31',
+    dato: 'Desde el 25 de noviembre llegan al río descargas de la mina Los Bronces, de Anglo American. Un químico de la Universidad de Chile atribuye el tono verdoso al cobre disuelto. En diciembre el Ministerio de Salud decretó alerta sanitaria en la región.',
+    alerta: 'No te acerques al río ni toques el agua. Esta ficha se lee desde cualquier parte.',
+    nota: 'El brillo fluorescente es un efecto del juego: exagera el color real.',
+    fuentes: [['TVN', 'https://www.tvn.cl/ntv/que-sucede/noticias-destacadas/derrame-minero-en-el-rio-mapocho-por-que-se-puso-verde-el-agua-'], ['Ministerio de Salud', 'https://www.minsal.cl/comunicado-de-prensa-como-ministerio-de-salud-hemos-decidido-decretar-alerta-sanitaria-en-la-region-metropolitana/']]},
+  {id: 'protesta', nombre: 'Protesta por el Mapocho', sub: 'Ya ocurrió · 21 de diciembre de 2026', en: [-33.41327, -70.60376], hasta: '2027-01-31',
+    dato: 'Más de mil personas se reunieron frente a las oficinas de Anglo American, según Diario Financiero. Pedían cerrar la mina y que la empresa pagara la recuperación del río. En la noche hubo cacerolazos en varios puntos de la capital.', fuentes: [['Diario Financiero', BRONCES]]},
+  {id: 'plaza', nombre: 'Plaza Baquedano', sub: 'La marcha del 25 de octubre de 2019', en: [-33.43700, -70.63440],
+    dato: 'Aquí se juntaron cerca de 1,2 millones de personas en la que se llamó «la marcha más grande de Chile». Muchos le dicen Plaza Italia, y sigue siendo punto de encuentro para protestar y para celebrar.', fuentes: [['BioBioChile', 'https://www.biobiochile.cl/noticias/nacional/region-metropolitana/2019/10/25/comienzan-a-concentrarse-manifestantes-en-plaza-italia-para-la-marcha-mas-grande-de-chile.shtml']]},
+  {id: 'cartelera', nombre: 'Teatro Nescafé de las Artes', sub: 'Cartelera · Manuel Montt 032', en: [-33.42835, -70.62030],
+    funciones: [['2026-12-26', '20:00', 'Inti Illimani'], ['2026-12-27', '19:00', 'Inti Illimani'], ['2027-01-02', '19:30', 'La Negra Ester'], ['2027-01-03', '19:00', 'La Negra Ester'], ['2027-01-06', '18:00', 'Festival Pez Records'], ['2027-01-26', '20:00', 'Dominic Miller'], ['2027-01-27', '20:30', 'Candelabro']],
+    fuentes: [['Teatro Nescafé de las Artes', 'https://comunidad-delasartes.com/programacion/']]},
+  {id: 'master', nombre: 'Sala Master', sub: 'Concierto · Miguel Claro 509', en: [-33.43430, -70.61965],
+    funciones: [['2027-01-07', '20:00', 'Claudio Villanueva, guitarra flamenca']], fuentes: [['Showkit', 'https://showkit.cl/evento/claudio-villanueva-guitarra-flamenca-2027-01-07/']]},
+  {id: 'rene', nombre: 'Bar de René', sub: 'Conciertos · Santa Isabel 0369', en: [-33.44669, -70.62639],
+    funciones: [['2027-01-06', '', 'Definales y Rompeola'], ['2027-01-15', '21:00', 'Kumbia Ambassadors']], fuentes: [['Showkit', 'https://showkit.cl/conciertos/2027/']]}
+];
+export const fechaSantiago = (d = new Date()) => new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit'}).format(d);
+export const HOY = hoy.map((h, i) => ({...h, tipo: 'hoy', n: i + 1, puntos: h.en ? [aMetros(...h.en)] : []}));
+export const proximas = (h, f) => (h.funciones || []).filter(x => x[0] >= f);
+export const vigente = (h, f) => h.funciones ? proximas(h, f).length > 0 : !h.hasta || h.hasta >= f;
+export const POR_ID = Object.fromEntries([...HALLAZGOS, ...HOY].map(h => [h.id, h]));

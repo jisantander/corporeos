@@ -1,4 +1,4 @@
-import {HALLAZGOS, POR_ID, TIPOS, LIMITE, aMetros, aGrados} from './datos.js';
+import {HALLAZGOS, HOY, REVISADO, fechaSantiago, proximas, vigente, POR_ID, TIPOS, LIMITE, aMetros, aGrados} from './datos.js';
 import {svg, PERSONAJES} from './dibujos.js';
 import {crearMapa} from './mapa3d.js';
 
@@ -6,6 +6,8 @@ const $ = id => document.getElementById(id), app = $('app');
 const RADIO = 45, INICIO = [15, -20], TOTAL = HALLAZGOS.length;
 const CORP = HALLAZGOS.filter(h => h.tipo === 'corporeo');
 const VOTOS = [['piscolin', 'Piscolín', 41], ['completo', 'Don Completo', 35], ['pollo', 'Pollo Lucho', 24]];
+const deHoy = () => { const f = fechaSantiago(); return HOY.filter(h => vigente(h, f)); }, alertaRio = () => vigente(POR_ID.mapocho, fechaSantiago());
+const dia = (f, o = {day: 'numeric', month: 'short'}) => new Intl.DateTimeFormat('es-CL', {timeZone: 'UTC', ...o}).format(new Date(f + 'T12:00Z'));
 const esCorp = h => h.tipo === 'corporeo', enLetras = t => { const d = document.createElement('i'); d.textContent = t; return d.innerHTML; };
 
 // ---------- lo que se guarda en el teléfono ----------
@@ -51,6 +53,7 @@ function actualizar() {
     if (!listo && disponible(h)) libres.push([p.d, h, p]);
     if (disponible(h) && !(listo && esCorp(h))) lista.push({clave: h.id, id: h.id, x: p.x, y: p.y, tipo: h.tipo, color: TIPOS[h.tipo].color, silueta: !conocido(h), cerca: p.d < alcance(), h, d: p.d});
   }
+  for (const h of deHoy()) { const p = punto(h); lista.push({clave: h.id, id: h.id, x: p.x, y: p.y, tipo: 'hoy', color: TIPOS.hoy.color, silueta: false, cerca: false, h, d: p.d}); }
   mapa.marcar(lista); libres.sort((a, b) => a[0] - b[0]);
   if (sel && (tengo(sel) || !disponible(sel))) sel = null;
   cerca = libres[0] && libres[0][0] < alcance() ? libres[0][1] : null;
@@ -81,7 +84,7 @@ function letreros() {
 
 // ---------- caminar ----------
 function irA(x, z) { if (gps.on) return aviso('Estás usando el GPS: camina hasta allá. Para pasear con el dedo, apaga el GPS arriba.'); const r = mapa.ruta(mapa.jug.x, mapa.jug.z, x, z); if (r.length > 1 && Math.hypot(r[1][0] - mapa.jug.x, r[1][1] - mapa.jug.z) < Math.hypot(r[1][0] - r[0][0], r[1][1] - r[0][1])) r.shift(); ruta = r; }
-function elegir(h) { const p = punto(h); if (p.d < alcance()) return tengo(h) ? mostrar(h) : empezarFoto(h); sel = tengo(h) ? null : h; if (gps.on) aviso(`${conocido(h) ? h.nombre : 'Está'} a ${metros(p.d)}. Acércate para sacarle la foto.`); else irA(p.x, -p.y); }
+function elegir(h) { if (h.tipo === 'hoy') return mostrar(h); const p = punto(h); if (p.d < alcance()) return tengo(h) ? mostrar(h) : empezarFoto(h); sel = tengo(h) ? null : h; if (gps.on) aviso(`${conocido(h) ? h.nombre : 'Está'} a ${metros(p.d)}. Acércate para sacarle la foto.`); else irA(p.x, -p.y); }
 function avanzar(dt) {
   if (gps.on && gps.meta) { const k = Math.min(1, dt / 500), dx = gps.meta[0] - mapa.jug.x, dz = gps.meta[1] - mapa.jug.z; mapa.jug.x += dx * k; mapa.jug.z += dz * k; return Math.hypot(dx, dz) > 1.5; }
   if (!ruta.length) return false; let q = dt * .036;
@@ -95,7 +98,8 @@ function iniciarGps() {
     const [x, y] = aMetros(p.coords.latitude, p.coords.longitude);
     if (x < LIMITE.x0 || x > LIMITE.x1 || y < LIMITE.y0 || y > LIMITE.y1) { const d = Math.hypot(Math.max(LIMITE.x0 - x, 0, x - LIMITE.x1), Math.max(LIMITE.y0 - y, 0, y - LIMITE.y1)); apagarGps(); return aviso(`Estás a ${metros(Math.max(d, 100))} del mapa, que por ahora cubre Providencia. Mientras, pasea tocando las calles.`, 7000); }
     const primero = !gps.on; gps.on = true; gps.prec = p.coords.accuracy; gps.meta = [x, -y]; ruta = []; E.x = x; E.y = y;
-    if (primero) { mapa.jug.x = x; mapa.jug.z = -y; mapa.precargar(); guardar(); aviso('Listo, el mapa sigue tus pasos.'); }
+    if (alertaRio() && mapa.distRio(x, -y) < 80) { if (!gps.rio) aviso('Estás cerca del Mapocho y hay alerta sanitaria. No bajes al río ni toques el agua.', 9000); gps.rio = true; } else gps.rio = false;
+    if (primero) { mapa.jug.x = x; mapa.jug.z = -y; mapa.precargar(); guardar(); if (!gps.rio) aviso('Listo, el mapa sigue tus pasos.'); }
   }, e => { if (gps.on && e.code !== 1) return aviso('Se perdió la señal del GPS. Sigo intentando.'); apagarGps(); aviso(e.code === 1 ? 'No tengo permiso para ver tu ubicación. Puedes pasear tocando el mapa.' : 'No encontré tu ubicación. Prueba al aire libre o pasea tocando el mapa.', 6000); }, {enableHighAccuracy: true, maximumAge: 2000, timeout: 20000});
 }
 function apagarGps() { if (gps.id !== null) navigator.geolocation.clearWatch(gps.id); gps = {on: false, id: null, prec: 0, meta: null}; }
@@ -182,13 +186,19 @@ function imagen(h) { const f = verFoto(h.id); return f && f.startsWith('data:ima
 function mostrar(h, nuevo) {
   fichaDe = h; volverA = nuevo || !abierta ? '' : abierta; const c = esCorp(h), t = TIPOS[h.tipo], p = punto(h), g = aGrados(p.x, p.y), f = $('ficha');
   f.style.setProperty('--color', t.color); $('fTitulo').textContent = nuevo ? (c ? '¡Traje conseguido!' : '¡Nuevo hallazgo!') : t.uno;
-  $('fArte').className = 'arte' + (c ? '' : ' escena'); $('fArte').innerHTML = (tengo(h) ? imagen(h) : svg(h.id)) + `<span class="chapa">${t.uno} ${h.n}</span>` + (c ? `<span class="chapa rar">${'★'.repeat(h.rar)}</span>` : '');
+  $('fArte').className = 'arte' + (c ? '' : ' escena'); $('fArte').innerHTML = (tengo(h) ? imagen(h) : svg(h.id)) + `<span class="chapa">${t.uno}${h.tipo === 'hoy' ? '' : ' ' + h.n}</span>` + (c ? `<span class="chapa rar">${'★'.repeat(h.rar)}</span>` : '');
   $('fNombre').textContent = h.nombre; $('fSub').textContent = h.sub; $('fDato').textContent = h.dato || ''; $('fDato').hidden = !h.dato;
   $('fAttrs').hidden = !c; if (c) $('fAttrs').innerHTML = ['Baile', 'Aguante', 'Carisma'].map((n, i) => `<div><b class="d">${h.a[i]}</b>${n}</div>`).join('');
-  const u = $('fFuente'); u.hidden = !h.fuente; if (h.fuente) { u.textContent = 'Fuente: ' + h.fuente[0]; u.href = h.fuente[1]; }
+  const fs = h.fuentes || (h.fuente ? [h.fuente] : []); $('fFuentes').hidden = !fs.length;
+  $('fFuentes').replaceChildren(...fs.map(u => { const e = document.createElement('a'); e.textContent = 'Fuente: ' + u[0]; e.href = u[1]; e.target = '_blank'; e.rel = 'noopener'; return e; }));
+  const ribera = h.tipo !== 'hoy' && !c && alertaRio() && mapa.distRio(p.x, -p.y) < 120, al = h.alerta || (ribera ? 'Queda junto al Mapocho, que está con alerta sanitaria. No bajes al río ni toques el agua.' : '');
+  $('fAlerta').hidden = !al; $('fAlerta').textContent = al;
+  const fn = proximas(h, fechaSantiago()); $('fFunciones').hidden = !fn.length;
+  $('fFunciones').innerHTML = fn.map(x => `<li><span>${dia(x[0], {weekday: 'short', day: 'numeric', month: 'short'})}${x[1] ? '<br>' + x[1] + ' h' : ''}</span>${x[2]}</li>`).join('');
+  const hoy = h.tipo === 'hoy'; $('fNota').hidden = !hoy; if (hoy) $('fNota').textContent = [h.nota, `Revisado el ${dia(REVISADO, {day: 'numeric', month: 'long', year: 'numeric'})}.`, h.funciones ? 'Confirma la función antes de ir.' : ''].filter(Boolean).join(' ');
   $('fCupon').hidden = !(c && tengo(h)); if (c) { $('cTxt').textContent = h.cupon; $('cTienda').textContent = h.sub; }
-  const s = $('fSec'); s.hidden = c ? !tengo(h) : tengo(h); s.textContent = c ? (E.traje === h.id ? 'Traje puesto' : 'Ponérmelo') : 'Ir a buscarlo';
-  const m = $('fMapa'); m.hidden = c; m.href = `https://www.google.com/maps/search/?api=1&query=${g[0].toFixed(6)},${g[1].toFixed(6)}`;
+  const s = $('fSec'); s.hidden = h.tipo === 'hoy' || (c ? !tengo(h) : tengo(h)); s.textContent = c ? (E.traje === h.id ? 'Traje puesto' : 'Ponérmelo') : 'Ir a buscarlo';
+  const m = $('fMapa'); m.hidden = c || h.id === 'mapocho'; m.href = `https://www.google.com/maps/search/?api=1&query=${g[0].toFixed(6)},${g[1].toFixed(6)}`;
   $('fSeguir').textContent = volverA ? 'Volver' : 'Seguir explorando'; enCurso = null; abrir('ficha'); f.querySelector('.scroll').scrollTop = 0;
 }
 $('fSec').addEventListener('click', () => { const h = fichaDe; if (esCorp(h)) { E.traje = h.id; guardar(); cerrar(); aviso('Ahora recorres la ciudad como ' + h.nombre + '.'); } else { cerrar(); elegir(h); } });
@@ -197,13 +207,14 @@ $('usar').addEventListener('click', () => aviso('Es un cupón de ejemplo: todav�
 
 // ---------- colección ----------
 let filtro = 'corporeo';
-const NOTAS = {corporeo: 'Personajes y tiendas inventados. Descúbrelos caminando.', lugar: 'Lugares reales. Toca uno para leer su historia y saber cómo llegar.', flora: 'Los puntos del mapa son árboles reales registrados en OpenStreetMap.', fauna: 'Cada punto es un parque sugerido para buscar el ave. La app no sabe si está ahí en este momento.'};
+const NOTAS = {corporeo: 'Personajes y tiendas inventados. Descúbrelos caminando.', lugar: 'Lugares reales. Toca uno para leer su historia y saber cómo llegar.', hoy: 'Eventos y hechos con fecha y fuente. Se leen, no se capturan, y salen del mapa cuando vencen. Las marchas ya ocurrieron: la app no convoca.', flora: 'Los puntos del mapa son árboles reales registrados en OpenStreetMap.', fauna: 'Cada punto es un parque sugerido para buscar el ave. La app no sabe si está ahí en este momento.'};
+const estadoHoy = (h, d) => { const f = proximas(h, fechaSantiago())[0]; return f ? (f[0] === fechaSantiago() ? 'Hoy' : dia(f[0])) + ' · ' + f[2] : h.id === 'mapocho' ? 'Alerta sanitaria' : 'A ' + metros(d); };
 function abrirColeccion() {
-  $('filtros').innerHTML = Object.entries(TIPOS).map(([k, t]) => { const l = HALLAZGOS.filter(h => h.tipo === k); return `<button role="tab" aria-selected="${k === filtro}" data-f="${k}" class="${k === filtro ? 'on' : ''}" style="--c:${t.color}">${t.nombre}<small>${l.filter(tengo).length} de ${l.length}</small></button>`; }).join('');
+  $('filtros').innerHTML = Object.entries(TIPOS).map(([k, t]) => { const l = k === 'hoy' ? deHoy() : HALLAZGOS.filter(h => h.tipo === k); return `<button role="tab" aria-selected="${k === filtro}" data-f="${k}" class="${k === filtro ? 'on' : ''}" style="--c:${t.color}">${t.nombre}<small>${k === 'hoy' ? l.length : l.filter(tengo).length + ' de ' + l.length}</small></button>`; }).join('');
   $('filtroNota').textContent = NOTAS[filtro];
-  const l = HALLAZGOS.filter(h => h.tipo === filtro).map(h => [h, punto(h).d]);
+  const l = (filtro === 'hoy' ? deHoy() : HALLAZGOS.filter(h => h.tipo === filtro)).map(h => [h, punto(h).d]);
   $('grilla').innerHTML = (filtro === 'corporeo' ? `<button class="item" data-h="piscolin"><div class="im">${svg('piscolin')}</div><b class="d">Piscolín</b><span>${E.traje === 'piscolin' ? 'Traje puesto' : 'Tocar para ponérmelo'}</span></button>` : '')
-    + l.map(([h, d]) => `<button class="item ${h.tipo}${tengo(h) ? '' : ' no'}" data-h="${h.id}"><div class="im${esCorp(h) ? '' : ' escena'}">${tengo(h) ? imagen(h) : svg(h.id)}</div><b class="d">${conocido(h) ? h.nombre : 'Sin identificar'}</b><span>${tengo(h) ? (E.traje === h.id ? 'Traje puesto' : 'Conseguido') : 'A ' + metros(d)}</span></button>`).join('');
+    + l.map(([h, d]) => `<button class="item ${h.tipo}${tengo(h) || h.tipo === 'hoy' ? '' : ' no'}" data-h="${h.id}"><div class="im${esCorp(h) ? '' : ' escena'}">${tengo(h) ? imagen(h) : svg(h.id)}</div><b class="d">${conocido(h) ? h.nombre : 'Sin identificar'}</b><span>${h.tipo === 'hoy' ? estadoHoy(h, d) : tengo(h) ? (E.traje === h.id ? 'Traje puesto' : 'Conseguido') : 'A ' + metros(d)}</span></button>`).join('');
   abrir('coleccion');
 }
 $('filtros').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) { filtro = b.dataset.f; abrirColeccion(); $('grilla').scrollTop = 0; } });
@@ -235,9 +246,11 @@ function cuadro(t) {
   }
   $('letreros').hidden = !!abierta; requestAnimationFrame(cuadro);
 }
-crearMapa(lienzo, a => $('cargaBarra').style.width = a * 100 + '%').then(m => {
-  mapa = m; for (const [id, x, y] of m.flora) POR_ID[id].puntos.push([x, y]);
+crearMapa(lienzo, a => $('cargaBarra').style.width = a * 100 + '%', alertaRio()).then(m => {
+  mapa = m; const tramo = {}; for (const q of m.rio || []) (tramo[Math.floor(q[0] / 300)] ||= []).push(q);
+  POR_ID.mapocho.puntos = Object.values(tramo).map(l => [l.reduce((a, q) => a + q[0], 0) / l.length, -l.reduce((a, q) => a + q[1], 0) / l.length]);
+  for (const [id, x, y] of m.flora) POR_ID[id].puntos.push([x, y]);
   if (!isFinite(E.x) || !isFinite(E.y)) [E.x, E.y] = INICIO; m.jug.x = E.x; m.jug.z = -E.y; m.precargar(); new ResizeObserver(() => m.medir()).observe(app);
   if (E.paso) $('iniTexto').textContent = `Qué bueno verte de nuevo. Llevas ${E.tengo.length} de ${TOTAL} hallazgos. ¿Seguimos?`;
-  $('iniCarga').hidden = true; $('iniBotones').hidden = false; globalThis.__corporeos = {mapa: m, E, med, HALLAZGOS, elegir, mostrar, empezarFoto, punto}; requestAnimationFrame(cuadro);
+  $('iniCarga').hidden = true; $('iniBotones').hidden = false; globalThis.__corporeos = {mapa: m, E, med, HALLAZGOS, HOY, elegir, mostrar, empezarFoto, punto}; requestAnimationFrame(cuadro);
 }).catch(e => { console.error(e); $('iniCarga').innerHTML = '<small></small>'; $('iniCarga').firstChild.textContent = 'No pude cargar el mapa 3D. Revisa tu conexión y vuelve a abrir la página.'; });
